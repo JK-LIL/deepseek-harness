@@ -124,11 +124,13 @@ export function runPlugin(profile: string, args: readonly string[]): number {
     process.stderr.write(`${NAME}: initialized profile ${profile} at ${dir}\n`)
   }
   const before = readProfileManifest(NAME, dir)
-  // Windows resolves pnpm through its .cmd shim, which spawn() refuses
-  // without a shell since the CVE-2024-27980 hardening.
-  const result = spawnSync('pnpm', args.map(argument => anchorPathSpec(argument, process.cwd())), {
+  // 通过 Corepack 解析 profile 声明的 pnpm 版本，避免 PATH 上的全局 pnpm
+  // 使用另一套主版本和 store，从而拒绝已有的 node_modules。
+  const result = spawnSync('corepack', ['pnpm', ...args.map(argument => anchorPathSpec(argument, process.cwd()))], {
     cwd: dir,
-    stdio: 'inherit',
+    // dshmarket 需要读取 pnpm 的真实错误码来执行自动恢复；先捕获再原样转发，
+    // 否则 stdio=inherit 只会把错误写到终端，调用方只能收到通用失败提示。
+    stdio: ['inherit', 'pipe', 'pipe'],
     shell: process.platform === 'win32',
   })
   if (result.error !== undefined) {
@@ -139,6 +141,8 @@ export function runPlugin(profile: string, args: readonly string[]): number {
     }
     throw result.error
   }
+  if (result.stdout !== null && result.stdout !== undefined) process.stdout.write(result.stdout)
+  if (result.stderr !== null && result.stderr !== undefined) process.stderr.write(result.stderr)
   const exitCode = result.status ?? 1
   if (exitCode === 0) {
     reconcilePlugins(before, dir)
