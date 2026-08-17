@@ -37,6 +37,9 @@ export function mapUsage(usage: PiUsage): TokenUsage {
 // If pi-ai ever forwards the original Error (or a fetch/dispatcher hook that lets
 // us capture the cause ourselves), classify on `code`/`cause` instead of text.
 function classifyPiAiError(message: string): string {
+  // OpenAI Completions 兼容网关在流建立后直接断开时，pi-ai 可能只留下空错误文本；
+  // 这没有模型层错误信息，按可恢复的传输中断交给 dsh-llm-retry。
+  if (message.trim().length === 0) return 'TRANSPORT'
   if (/\b(?:401|403)\b/.test(message)) return 'AUTH'
   if (isQuotaExceededError(message)) return QUOTA_EXCEEDED_CODE
   if (/\b429\b|rate.?limit/i.test(message)) return 'RATE_LIMIT'
