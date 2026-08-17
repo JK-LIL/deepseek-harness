@@ -187,6 +187,7 @@ const thinkingBudgets = z.object({
 
 const compatProfile: z<PiAiCompatProfile> = z.object({
   thinkingFormat: z.union(SUPPORTED_THINKING_FORMATS),
+  supportsDeveloperRole: z.boolean(),
   supportsReasoningEffort: z.boolean(),
 })
 
