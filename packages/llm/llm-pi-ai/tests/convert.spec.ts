@@ -700,6 +700,11 @@ describe('mapStopReason / mapUsage', () => {
       .toEqual({ kind: 'error', failure: { message: 'pi-ai stream error', code: 'PI_AI_ERROR' } })
   })
 
+  it('treats an explicit empty stream error as a transport interruption', () => {
+    expect(mapStopReason(assistant({ stopReason: 'error', errorMessage: '' })))
+      .toEqual({ kind: 'error', failure: { message: '', code: 'TRANSPORT' } })
+  })
+
   it('maps routable HTTP-ish error messages to stable codes', () => {
     expect(mapStopReason(assistant({ stopReason: 'error', errorMessage: 'HTTP 401: bad key' })))
       .toMatchObject({ kind: 'error', failure: { code: 'AUTH' } })
