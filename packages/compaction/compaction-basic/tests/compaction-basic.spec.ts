@@ -1142,6 +1142,7 @@ class ExposedCompactionEngine extends BasicCompactionEngine {
     input: SummarizationInput,
     owner: Agent,
     signal?: AbortSignal,
+    preferCurrentSelection = false,
   ): Promise<{
     summary: ContentBlock[]
     rawOutput?: ContentBlock[]
@@ -1150,7 +1151,7 @@ class ExposedCompactionEngine extends BasicCompactionEngine {
     maxTokens?: number
     usage?: TokenUsage
   }> {
-    return this.summarize(input, owner, signal)
+    return this.summarize(input, owner, signal, preferCurrentSelection)
   }
 }
 
@@ -1310,6 +1311,25 @@ describe('default one-shot summarizer', () => {
     expect(output.model).toBe('routed')
     expect(adapter.lastOptions?.provider).toBe('routed')
     expect(adapter.lastOptions?.model).toBe('routed')
+  })
+
+  it('prefers the frontend current selection when manual compaction asks for it', async () => {
+    const { ctx, compact } = await summarizerHarness([{ type: 'text', text: 'summary' }], undefined, MODEL, { auto: false })
+    const frontendAdapter = new ScriptedAdapter([{ type: 'text', text: 'frontend summary' }])
+    ctx.llm.registerAdapter(['frontend-provider'], frontendAdapter)
+    ctx.provide('agentDefaultModel', {
+      currentSelection: () => ({ provider: 'frontend-provider', model: 'frontend-model' }),
+    } as never)
+    const session = conversation(1)
+    session.append('request/header', {
+      header: { config: { provider: MODEL, model: MODEL } },
+      reason: 'initial',
+    })
+    const output = await compact.runSummarize(promptInput('history'), agent(session, 'fallback'), SIGNAL, true)
+    expect(output.provider).toBe('frontend-provider')
+    expect(output.model).toBe('frontend-model')
+    expect(frontendAdapter.lastOptions?.provider).toBe('frontend-provider')
+    expect(frontendAdapter.lastOptions?.model).toBe('frontend-model')
   })
 
   it('records the model actually dispatched after one-shot stream routing', async () => {

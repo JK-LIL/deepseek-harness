@@ -26,7 +26,12 @@ import type { SummarizationInput, SummaryResult } from './summarizer.ts'
 
 interface RegionDependencies {
   readonly meter: TokenMeter
-  summarize(input: SummarizationInput, agent: Agent, signal?: AbortSignal): Promise<SummaryResult>
+  summarize(
+    input: SummarizationInput,
+    agent: Agent,
+    signal?: AbortSignal,
+    preferCurrentSelection?: boolean,
+  ): Promise<SummaryResult>
 }
 
 /** One validated inclusive span of current surface positions. */
@@ -206,6 +211,7 @@ export async function compactSurfaceRegion(
       compactionId,
       options.sourceCommandId,
       signal,
+      options.owner === null,
     )
     if (options.owner === null) signal?.throwIfAborted()
     assertStable(dependencies, session, summarized)
@@ -364,8 +370,14 @@ async function summarizeCompaction(
   compactionId: CompactionResult['compactionId'],
   sourceCommandId: CommandId | undefined,
   signal?: AbortSignal,
+  preferCurrentSelection = false,
 ): Promise<SummarizedCompaction> {
-  const summaryResult = await dependencies.summarize(prepared.input, agent, signal)
+  const summaryResult = await dependencies.summarize(
+    prepared.input,
+    agent,
+    signal,
+    preferCurrentSelection,
+  )
   const checkpointMessage = createUserMessage({
     content: frameSummary(summaryResult.summary),
     source: compactCheckpointSource(compactionId, sourceCommandId),

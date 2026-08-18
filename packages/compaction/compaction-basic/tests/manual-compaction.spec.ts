@@ -46,13 +46,16 @@ class GatedCompactionEngine extends BasicCompactionEngine {
   gate: Promise<undefined> | undefined
   duringSummary: (() => void) | undefined
   calls: SummarizationInput[] = []
+  preferCurrentSelections: boolean[] = []
 
   override async summarize(
     input: SummarizationInput,
     _agent: Agent,
     _signal?: AbortSignal,
+    preferCurrentSelection = false,
   ): Promise<SummaryResult> {
     this.calls.push(input)
+    this.preferCurrentSelections.push(preferCurrentSelection)
     this.duringSummary?.()
     if (this.gate !== undefined) await this.gate
     if (this.error !== undefined) throw this.error
@@ -277,6 +280,16 @@ describe('compactNow through the real loop', () => {
     expect(second[0]).toContain('checkpoint')
     expect(second.at(-1)).toBe('after compaction')
     expect(second.some(text => text.includes(PROMPT))).toBe(false)
+  })
+
+  it('asks the summarizer to prefer the frontend current model for manual compaction', async () => {
+    const harness = await loopHarness()
+    const { agent, compact } = harness
+    await seedHistory(harness)
+
+    await compact.compactNow(agent, SIGNAL)
+
+    expect(compact.preferCurrentSelections).toContain(true)
   })
 
   it('keeps context injected during summarization pending for the next step', async () => {

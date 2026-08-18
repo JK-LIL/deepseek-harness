@@ -27,7 +27,7 @@ import {
   compactSurfaceRegion,
   selectCompactableRange,
 } from './region.ts'
-import { summarizeWithLlm } from './summarizer.ts'
+import { currentSelectionTarget, summarizeWithLlm } from './summarizer.ts'
 import type { SummarizationInput, SummaryResult } from './summarizer.ts'
 import type {
   BasicCompactionConfig,
@@ -46,7 +46,12 @@ export type {
 } from './types.ts'
 
 /** The region transaction's view of this service's dynamically dispatched summarizer. */
-type RegionSummarize = (input: SummarizationInput, agent: Agent, signal?: AbortSignal) => Promise<SummaryResult>
+type RegionSummarize = (
+  input: SummarizationInput,
+  agent: Agent,
+  signal?: AbortSignal,
+  preferCurrentSelection?: boolean,
+) => Promise<SummaryResult>
 
 /** Resolve the exact provider/model durably routed for the latest request. */
 function routedTarget(
@@ -62,7 +67,13 @@ function routedTarget(
 /** Resolve the conversation target used to select an optional policy override. */
 function conversationTarget(
   agent: Agent,
+  ctx?: Context,
+  preferCurrentSelection = false,
 ): Pick<LlmCallConfig, 'provider' | 'model'> | undefined {
+  if (preferCurrentSelection && ctx !== undefined) {
+    const current = currentSelectionTarget(ctx)
+    if (current !== undefined) return current
+  }
   const routed = routedTarget(agent.session)
   if (routed !== undefined) return routed
   if (agent.options.provider === undefined || agent.options.provider.length === 0
@@ -237,12 +248,13 @@ export class BasicCompactionEngine extends CompactionEngine {
     input: SummarizationInput,
     agent: Agent,
     signal?: AbortSignal,
+    preferCurrentSelection = false,
   ): Promise<SummaryResult> {
-    const target = conversationTarget(agent)
+    const target = conversationTarget(agent, this.ctx, preferCurrentSelection)
     const config = target === undefined
       ? this.config
       : resolveTargetPolicy(this.config, target)
-    return summarizeWithLlm(this.ctx, config, input, agent, signal)
+    return summarizeWithLlm(this.ctx, config, input, agent, signal, preferCurrentSelection)
   }
 
   /**
@@ -423,7 +435,8 @@ export class BasicCompactionEngine extends CompactionEngine {
   private regionDependencies(): { meter: TokenMeter; summarize: RegionSummarize } {
     return {
       meter: this.ctx.tokenMeter,
-      summarize: (input, owner, abort) => this.summarize(input, owner, abort),
+      summarize: (input, owner, abort, preferCurrentSelection) =>
+        this.summarize(input, owner, abort, preferCurrentSelection),
     }
   }
 }
